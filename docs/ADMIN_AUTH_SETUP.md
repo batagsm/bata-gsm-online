@@ -45,3 +45,11 @@ Also review the analytics write path and any Firebase Storage configuration befo
 - [ ] Accounts with an email containing the word `admin` but no claim are denied.
 - [ ] Firestore Security Rules enforce authorization independently of the UI.
 - [ ] Firestore rules are tested in the Emulator Suite before deployment.
+
+## Firestore rules added in this branch
+
+A draft `firestore.rules` file now preserves the existing product/settings paths while tightening review updates: an authenticated session can append exactly one bounded, validated review per update, but cannot replace or edit existing reviews. It also allows only the five analytics event names currently emitted by the storefront, requires the server timestamp, and makes analytics write-only. All other paths remain denied.
+
+These rules have **not** been deployed or emulator-tested. Before publishing them, install the Firebase CLI and run the Firestore Emulator Suite against the actual project. Verify product reads, admin product create/update/delete with a real `admin: true` custom claim, review append and rejected review replacement, settings access, analytics create, and denied analytics reads. Add Firebase App Check and appropriate abuse monitoring before treating anonymous public submissions as abuse-resistant.
+
+The repository does not currently contain a `firebase.json`, so this rules file is a reviewed source artifact only; Netlify will not deploy it automatically.
