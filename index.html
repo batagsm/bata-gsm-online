@@ -2045,7 +2045,7 @@
              let reviewsHtml = '';
              if (product.reviews && product.reviews.length > 0) {
                  product.reviews.forEach(r => {
-                     reviewsHtml += `<div class="border-b pb-2 mb-2"><div class="flex justify-between"><h4 class="font-bold text-sm">${r.name || 'User'}</h4>${createStarRating(r.rating)}</div><p class="text-xs text-slate-500">${r.comment}</p></div>`;
+                     reviewsHtml += `<div class="border-b pb-2 mb-2"><div class="flex justify-between"><h4 class="font-bold text-sm">${escapeHtml(r.name || 'User')}</h4>${createStarRating(Number(r.rating))}</div><p class="text-xs text-slate-500">${escapeHtml(r.comment || '')}</p></div>`;
                  });
              } else {
                  reviewsHtml = `<p class="text-slate-500 text-sm italic">${t.no_reviews_yet}</p>`;
@@ -2184,20 +2184,44 @@
         }
 
         async function submitReview(productId) {
-            const name = document.getElementById('review-name').value;
-            const comment = document.getElementById('review-comment').value;
+            const nameInput = document.getElementById('review-name');
+            const commentInput = document.getElementById('review-comment');
+            const name = (nameInput?.value || '').trim();
+            const comment = (commentInput?.value || '').trim();
             const ratingEl = document.querySelector('input[name="rating"]:checked');
-            const rating = ratingEl ? parseInt(ratingEl.value) : 0;
-            if (!name || !comment || !rating) { alert("Cika duka"); return; }
+            const rating = ratingEl ? Number(ratingEl.value) : 0;
+
+            if (!name || !comment || !Number.isInteger(rating) || rating < 1 || rating > 5) {
+                alert("Da fatan za a cika suna, sharhi, sannan a zaɓi rating daga 1 zuwa 5.");
+                return;
+            }
+            if (name.length > 40 || comment.length > 1000) {
+                alert("Suna bai wuce haruffa 40 ba, sharhi kuma bai wuce haruffa 1000 ba.");
+                return;
+            }
+
             try {
-                await fbUpdateDoc(fbDoc(db, `/artifacts/${appId}/public/data/products`, productId), { 
-                    reviews: fbArrayUnion({ name, comment, rating, date: new Date().toISOString() }) 
+                await fbUpdateDoc(fbDoc(db, `/artifacts/${appId}/public/data/products`, productId), {
+                    reviews: fbArrayUnion({ name, comment, rating, date: new Date().toISOString() })
                 });
+                if (nameInput) nameInput.value = '';
+                if (commentInput) commentInput.value = '';
                 alert("An tura!");
-            } catch (e) { console.error(e); }
+            } catch (e) {
+                console.error('Review submission failed:', e);
+                alert("Ba a iya tura sharhin ba. Ka sake gwadawa.");
+            }
         }
 
         // --- UTILS ---
+        function escapeHtml(value) {
+            return String(value ?? '').replace(/[&<>\"']/g, char => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[char]));
+        }
+        function safeJsArg(value) {
+            return escapeHtml(JSON.stringify(String(value ?? '')));
+        }
         function getVerifiedBadge(isVerified) { return isVerified ? `<span class="verified-badge">✓</span>` : ''; }
         function createStarRating(rating) { let stars = ''; const valid = Math.round(rating || 0); for (let i = 1; i <= 5; i++) { stars += `<i data-lucide="star" class="w-3.5 h-3.5 ${i <= valid ? 'text-yellow-400 fill-yellow-400' : 'text-gray-300'}"></i>`; } return `<div class="star-rating flex items-center space-x-0.5 mb-0.5">${stars}</div>`; }
         function createStarRatingDisplay(rating) { const avg = (typeof rating === 'number' ? rating : 0).toFixed(1); return `<div class="flex items-center space-x-1 mt-0.5">${createStarRating(rating)}<span class="text-xs text-gray-500 font-medium">(${avg})</span></div>`; }
@@ -2209,7 +2233,7 @@
             const container = document.getElementById('market-filter-options');
             if (!container) return;
             container.innerHTML = markets.length ? '' : `<p class="text-sm text-slate-500">Babu kasuwanni.</p>`;
-            markets.forEach(m => container.innerHTML += `<label class="flex items-center space-x-2 p-1 hover:bg-slate-100 rounded cursor-pointer"><input type="checkbox" class="market-checkbox h-4 w-4 rounded border-slate-300 text-green-600" value="${m}"><span class="text-slate-700 text-sm">${m}</span></label>`);
+            markets.forEach(m => container.insertAdjacentHTML('beforeend', `<label class="flex items-center space-x-2 p-1 hover:bg-slate-100 rounded cursor-pointer"><input type="checkbox" class="market-checkbox h-4 w-4 rounded border-slate-300 text-green-600" value="${escapeHtml(m)}"><span class="text-slate-700 text-sm">${escapeHtml(m)}</span></label>`));
         }
 
         // --- PWA LOGIC ---
