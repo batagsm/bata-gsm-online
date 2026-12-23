@@ -1453,25 +1453,47 @@
         }
 
         async function handleAdminLogin() {
-            const email = document.getElementById('admin-email-input').value;
+            const email = document.getElementById('admin-email-input').value.trim();
             const pass = document.getElementById('admin-pass-input').value;
 
             if (!email || !pass) {
                 alert("Da fatan za a saka Email da Password.");
                 return;
             }
-            
+
             showLoading();
+            isAdminAuthenticated = false;
+            if (menuAdminBtn) menuAdminBtn.classList.add('hidden');
+
             try {
-                await signOut(auth);
-                await signInWithEmailAndPassword(auth, email, pass);
+                if (auth.currentUser) await signOut(auth);
+
+                const credential = await signInWithEmailAndPassword(auth, email, pass);
+                const tokenResult = await credential.user.getIdTokenResult(true);
+
+                // Admin access must come from a trusted Firebase custom claim.
+                // Email text, including the word "admin", is never an authorization signal.
+                if (tokenResult.claims.admin !== true) {
+                    await signOut(auth);
+                    await fbSignInAnonymously(auth);
+                    alert("An shiga account ɗin, amma ba shi da izinin Admin. Tuntuɓi mai kula da tsarin.");
+                    return;
+                }
+
                 isAdminAuthenticated = true;
                 document.getElementById('login-modal').classList.add('hidden');
                 revealAdminContent();
             } catch (e) {
-                console.error(e);
+                console.error("Admin login failed:", e);
+                isAdminAuthenticated = false;
+                if (menuAdminBtn) menuAdminBtn.classList.add('hidden');
+                try {
+                    if (auth.currentUser) await signOut(auth);
+                    await fbSignInAnonymously(auth);
+                } catch (restoreError) {
+                    console.error("Could not restore anonymous session:", restoreError);
+                }
                 alert("Ba a sami damar shiga ba. Duba Email ko Password dinka.");
-                await fbSignInAnonymously(auth);
             } finally {
                 hideLoading();
             }
@@ -2379,23 +2401,30 @@
                   if (!auth.currentUser) { await fbSignInAnonymously(auth); }
                   
                   fbOnAuthStateChanged(auth, async (user) => {
+                       // Fail closed on every auth-state transition until a trusted claim is checked.
+                       isAdminAuthenticated = false;
+                       if (menuAdminBtn) menuAdminBtn.classList.add('hidden');
+
                        if (user) {
                             userId = user.uid;
                             if (document.getElementById('user-id-display')) document.getElementById('user-id-display').textContent = `UserID: ${userId.substring(0, 8)}...`;
-                            
-                            user.getIdTokenResult().then((idTokenResult) => {
-                                if (!!idTokenResult.claims.admin || (user.email && user.email.includes('admin'))) {
+
+                            try {
+                                const idTokenResult = await user.getIdTokenResult();
+                                if (idTokenResult.claims.admin === true) {
                                     isAdminAuthenticated = true;
-                                    if(menuAdminBtn) menuAdminBtn.classList.remove('hidden');
+                                    if (menuAdminBtn) menuAdminBtn.classList.remove('hidden');
                                 }
-                            });
+                            } catch (authCheckError) {
+                                console.error("Could not verify admin claim:", authCheckError);
+                            }
 
                             productsCollectionRef = fbCollection(db, `/artifacts/${appId}/public/data/products`);
-                            await loadSettings(); 
-                            
-                            const q = fbQuery(productsCollectionRef, fbOrderBy("createdAt", "desc")); 
+                            await loadSettings();
+
+                            const q = fbQuery(productsCollectionRef, fbOrderBy("createdAt", "desc"));
                             unsubscribeProducts = fbOnSnapshot(q, (snapshot) => {
-                                isOffline = snapshot.metadata.fromCache; 
+                                isOffline = snapshot.metadata.fromCache;
                                 updateConnectionStatus();
                                 const newProducts = [];
                                 snapshot.docs.forEach(doc => {
@@ -2406,12 +2435,15 @@
                                 });
                                 products = newProducts;
                                 isDataLoaded = true;
-                                renderAllContent(); 
-                                
+                                renderAllContent();
                                 checkURLForDeepLink();
-                                
-                                if (adminPage && !adminPage.classList.contains('hidden')) { renderAdminProductList(); }
+                                if (adminPage && !adminPage.classList.contains('hidden')) {
+                                    if (isAdminAuthenticated) renderAdminProductList();
+                                    else showHomePage();
+                                }
                             });
+                       } else {
+                            userId = null;
                        }
                   });
                   loadLocalData(); 
