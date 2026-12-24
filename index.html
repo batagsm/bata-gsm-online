@@ -1139,62 +1139,53 @@
         let adminWhatsAppNumber = "2347019216765"; 
         let isAdminAuthenticated = false;
 
-        // --- GEMINI AI SETUP ---
-        const geminiApiKey = "AIzaSyDdUOjazJ-xQ8t7CSI0xU7vxoq82sHoAdU";
-
+        // --- SECURE GEMINI AI SETUP ---
+        // The Gemini API key is stored only in Netlify environment variables.
+        // Never put provider secrets in browser code.
         async function generateAIContent(type) {
-            const t = translations[currentLanguage];
-            const name = document.getElementById('productName').value;
+            const name = document.getElementById('productName').value.trim();
             const price = document.getElementById('price').value;
             const category = document.getElementById('category').value;
             const market = document.getElementById('market').value;
-            
+
             if (!name) { alert("Dan Allah saka sunan kaya tukunna."); return; }
+            if (!['desc', 'ad'].includes(type)) { alert("Nau'in AI request bai dace ba."); return; }
 
             const btn = type === 'desc' ? document.getElementById('gen-desc-btn') : document.getElementById('gen-ad-btn');
             const originalText = btn.innerHTML;
             btn.innerHTML = "✨ Ana Aiki...";
             btn.disabled = true;
 
-            let prompt = "";
-            if (type === 'desc') {
-                prompt = `Write a short, professional product description for a ${category} named "${name}" sold at ${market} for ${price} Naira. Highlight its key features. Language: ${currentLanguage === 'ha' ? 'Hausa' : 'English'}.`;
-            } else {
-                prompt = `Write a short, catchy social media ad slogan with emojis for selling "${name}" (${category}). Language: ${currentLanguage === 'ha' ? 'Hausa' : 'English'}.`;
-            }
+            const language = currentLanguage === 'ha' ? 'Hausa' : 'English';
+            const prompt = type === 'desc'
+                ? `Write a short, professional product description for a ${category} named "${name}" sold at ${market} for ${price} Naira. Highlight its key features. Language: ${language}.`
+                : `Write a short, catchy social media ad slogan with emojis for selling "${name}" (${category}). Language: ${language}.`;
 
             try {
-                const apiBase = "https://generativelanguage.googleapis.com";
-                const version = "v1beta";
-                const model = "models/gemini-pro"; 
-                const action = "generateContent";
-                const finalUrl = apiBase + "/" + version + "/" + model + ":" + action + "?key=" + geminiApiKey;
-
-                const response = await fetch(finalUrl, {
+                const response = await fetch('/.netlify/functions/generate-ai', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
+                    body: JSON.stringify({ prompt, type }),
                     cache: 'no-store'
                 });
-                
-                const data = await response.json();
-                if(data.error) throw new Error(data.error.message);
-                
-                const text = data.candidates[0].content.parts[0].text;
-                const descBox = document.getElementById('description');
-                descBox.value = descBox.value ? descBox.value + "\n\n" + text : text;
-                
-                if (type === 'ad') {
-                     const modal = document.getElementById('ai-modal');
-                     const modalContent = document.getElementById('modal-content');
-                     if(modal && modalContent) {
-                         modalContent.innerText = text;
-                         modal.classList.remove('hidden');
-                     }
-                }
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok) throw new Error(data.error || 'AI service is temporarily unavailable.');
+                if (typeof data.text !== 'string' || !data.text.trim()) throw new Error('AI bai dawo da rubutu ba.');
 
+                const generatedText = data.text.trim();
+                const descBox = document.getElementById('description');
+                descBox.value = descBox.value ? descBox.value + "\\n\\n" + generatedText : generatedText;
+
+                if (type === 'ad') {
+                    const modal = document.getElementById('ai-modal');
+                    const modalContent = document.getElementById('modal-content');
+                    if (modal && modalContent) {
+                        modalContent.innerText = generatedText;
+                        modal.classList.remove('hidden');
+                    }
+                }
             } catch (error) {
-                console.error(error);
+                console.error('AI generation failed:', error);
                 alert("Matsala: " + error.message);
             } finally {
                 btn.innerHTML = originalText;
