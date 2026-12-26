@@ -7,8 +7,8 @@ const FALLBACK_IMAGE = "https://placehold.co/512x512/16a34a/ffffff?text=B";
 function slugify(value) {
   return String(value || "")
     .toLowerCase()
-    .replace(/\\s+/g, "-")
-    .replace(/[^\\w-]+/g, "")
+    .replace(/\s+/g, "-")
+    .replace(/[^\w-]+/g, "")
     .replace(/--+/g, "-")
     .replace(/^-+|-+$/g, "");
 }
@@ -65,10 +65,6 @@ async function findProduct(slug) {
   return null;
 }
 
-function replaceMeta(html, selector, replacement) {
-  return html.replace(selector, replacement);
-}
-
 export default async (request, context) => {
   try {
     const url = new URL(request.url);
@@ -78,10 +74,12 @@ export default async (request, context) => {
     let html = await response.text();
 
     const matchedProduct = await findProduct(decodeURIComponent(slug));
-    if (!matchedProduct) return new Response(html, {
-      status: response.status,
-      headers: response.headers
-    });
+    if (!matchedProduct) {
+      return new Response(html, {
+        status: response.status,
+        headers: new Headers(response.headers)
+      });
+    }
 
     const canonicalUrl = SITE_ORIGIN + "/product/" + encodeURIComponent(slugify(matchedProduct.name));
     const description = matchedProduct.description.slice(0, 300);
@@ -103,20 +101,20 @@ export default async (request, context) => {
       }
     };
 
-    html = replaceMeta(html, /<title>.*?<\\/title>/i,
+    html = html.replace(/<title>.*?<\/title>/i,
       "<title>" + htmlEscape(title) + "</title>");
-    html = replaceMeta(html, /<link\\s+rel=["']canonical["'][^>]*>/i,
+    html = html.replace(/<link\s+rel=["']canonical["'][^>]*>/i,
       '<link rel="canonical" href="' + htmlEscape(canonicalUrl) + '" id="canonical-url">');
 
     const meta = [
-      [/(<meta\\s+name=["']description["']\\s+content=["'])[^"']*(["'][^>]*>)/i, description],
-      [/(<meta\\s+property=["']og:title["']\\s+content=["'])[^"']*(["'][^>]*>)/i, title],
-      [/(<meta\\s+property=["']og:description["']\\s+content=["'])[^"']*(["'][^>]*>)/i, description],
-      [/(<meta\\s+property=["']og:image["']\\s+content=["'])[^"']*(["'][^>]*>)/i, matchedProduct.image],
-      [/(<meta\\s+property=["']og:url["']\\s+content=["'])[^"']*(["'][^>]*>)/i, canonicalUrl],
-      [/(<meta\\s+name=["']twitter:title["']\\s+content=["'])[^"']*(["'][^>]*>)/i, title],
-      [/(<meta\\s+name=["']twitter:description["']\\s+content=["'])[^"']*(["'][^>]*>)/i, description],
-      [/(<meta\\s+name=["']twitter:image["']\\s+content=["'])[^"']*(["'][^>]*>)/i, matchedProduct.image]
+      [/(<meta\s+name=["']description["']\s+content=["'])[^"']*(["'][^>]*>)/i, description],
+      [/(<meta\s+property=["']og:title["']\s+content=["'])[^"']*(["'][^>]*>)/i, title],
+      [/(<meta\s+property=["']og:description["']\s+content=["'])[^"']*(["'][^>]*>)/i, description],
+      [/(<meta\s+property=["']og:image["']\s+content=["'])[^"']*(["'][^>]*>)/i, matchedProduct.image],
+      [/(<meta\s+property=["']og:url["']\s+content=["'])[^"']*(["'][^>]*>)/i, canonicalUrl],
+      [/(<meta\s+name=["']twitter:title["']\s+content=["'])[^"']*(["'][^>]*>)/i, title],
+      [/(<meta\s+name=["']twitter:description["']\s+content=["'])[^"']*(["'][^>]*>)/i, description],
+      [/(<meta\s+name=["']twitter:image["']\s+content=["'])[^"']*(["'][^>]*>)/i, matchedProduct.image]
     ];
     for (const [pattern, value] of meta) {
       html = html.replace(pattern, (_, before, after) => before + htmlEscape(value) + after);
@@ -125,8 +123,9 @@ export default async (request, context) => {
     const schemaTag = '<script type="application/ld+json" id="product-schema">' +
       JSON.stringify(productSchema).replace(/</g, "\\u003c") +
       "</script>";
-    if (/<script\\s+type=["']application\\/ld\\+json["']\\s+id=["']product-schema["'][^>]*>.*?<\\/script>/is.test(html)) {
-      html = html.replace(/<script\\s+type=["']application\\/ld\\+json["']\\s+id=["']product-schema["'][^>]*>.*?<\\/script>/is, schemaTag);
+    const schemaPattern = /<script\s+type=["']application\/ld\+json["']\s+id=["']product-schema["'][^>]*>.*?<\/script>/is;
+    if (schemaPattern.test(html)) {
+      html = html.replace(schemaPattern, schemaTag);
     } else {
       html = html.replace("</head>", schemaTag + "</head>");
     }
