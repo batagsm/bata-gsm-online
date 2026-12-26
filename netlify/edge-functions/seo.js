@@ -130,9 +130,14 @@ export default async (request, context) => {
       html = html.replace("</head>", schemaTag + "</head>");
     }
 
+    const headers = new Headers(response.headers);
+    headers.delete("content-length");
+    headers.delete("content-encoding");
+    headers.set("content-type", "text/html; charset=UTF-8");
+
     return new Response(html, {
       status: response.status,
-      headers: new Headers(response.headers)
+      headers
     });
   } catch {
     return context.next();
